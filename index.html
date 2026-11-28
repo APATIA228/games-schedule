@@ -63,15 +63,71 @@
     transform-origin: center center;
   }
 }
+ /* ===== Кнопки/иконки твоего стиля: тёмно-зелёные с золотой рамкой и золотыми символами ===== */
+.game .icon-club {
+  width: 32px; height: 32px;
+  border-radius: 8px;
+  background: #1c3a2e;
+  border: 1px solid #c9a227;
+  display: flex; align-items: center; justify-content: center;
+  color: #c9a227;
+  font-weight: 600; font-size: 18px;
+  margin-right: 10px;
+  flex-shrink: 0;
+  box-shadow: 0 1px 2px rgba(0,0,0,.2);
+}
+.next-icon {
+  width: 60px; height: 60px;
+  border-radius: 12px;
+  background: #1c3a2e;
+  border: 2px solid #c9a227;
+  display: flex; align-items: center; justify-content: center;
+  color: #c9a227;
+  font-weight: 600; font-size: 32px;
+  margin-right: 12px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(0,0,0,.4);
+}
+.next .body { display: flex; align-items: center; gap: 8px; }
+
+/* Нижняя панель навигации */
+.bottom-nav {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  background: rgba(28,58,46,.95); backdrop-filter: blur(6px);
+  display: flex; gap: 0; border-top: 1px solid rgba(255,255,255,.1);
+  padding: 4px 0;
+}
+.nav-item {
+  flex: 1; text-align: center; color: #c9a227; text-decoration: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 600; gap: 2px;
+  transition: color .2s;
+}
+.nav-item.active { color: #fff; }
+.nav-icon { font-size: 20px
   </style>
 </head>
 <body>
-<!-- Фон на весь экран, отцентрован, ПОД контентом -->
+<!-- Фон на весь экран, ПОД контентом -->
 <div style="position:fixed; inset:0; pointer-events:none; z-index:-1; overflow:hidden;">
   <div class="bg-fon" style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center;">
     <img src="fon.jpg" alt="" id="bg-img" style="width:100%; height:100%; object-fit:cover; opacity:1; filter:none; transform:rotate(0deg); transform-origin:center center;">
   </div>
 </div>
+
+<!-- Большая карточка ближайшего турнира -->
+<div class="next" id="nextBox"></div>
+
+<!-- Окно расписания игр -->
+<section id="sched" class="screen active"></section>
+
+<!-- Нижняя панель навигации -->
+<nav class="bottom-nav">
+  <a href="#" data-page="home" class="nav-item active"><span class="nav-icon">🏠</span><span class="nav-label">Главная</span></a>
+  <a href="#" data-page="tournaments" class="nav-item"><span class="nav-icon">🏆</span><span class="nav-label">Турниры</span></a>
+  <a href="#" data-page="rate" class="nav-item"><span class="nav-icon">🏅</span><span class="rank-label">Рейтинг</span></a>
+  <a href="#" data-page="profile" class="nav-item"><span class="nav-icon">👤</span><span class="nav-label">Профиль</span></a>
+</nav>
   <div class="app">
   <header>
     <h1>Запись на игры</h1>
