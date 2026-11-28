@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Запись на игры</title>
+  <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/index.min.js"></script>
+  <style>
+    :root { --accent: #2377f6; --bg: #f2f4f8; --card: #ffffff; --muted: #8a93a6; --danger: #e6463a; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; height: 100%; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: #1c1e24; font-size: 16px; line-height: 1.4; }
+    .app { max-width: 520px; margin: 0 auto; height: 100%; display: flex; flex-direction: column; }
+    header { padding: 12px 16px 8px; background: var(--card); border-bottom: 1px solid #e3e7ee; flex-shrink: 0; }
+    header h1 { font-size: 18px; font-weight: 600; margin: 0; }
+    .tabs { display: flex; gap: 4px; padding: 8px 16px 0; background: var(--card); border-bottom: 1px solid #e3e7ee; flex-shrink: 0; }
+    .tab { flex: 1; padding: 10px 0; text-align: center; font-size: 14px; font-weight: 500; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    main { flex: 1; overflow-y: auto; padding: 12px 16px 24px; }
+    .screen { display: none; }
+    .screen.active { display: block; }
+    .game { background: var(--card); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(28,30,36,.04); }
+    .game .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .game .date { font-weight: 600; font-size: 15px; }
+    .game .time { color: var(--muted); font-size: 14px; }
+    .game .place { color: #3a4152; font-size: 14px; margin-top: 4px; }
+    .game .slots { color: var(--muted); font-size: 13px; margin-top: 6px; }
+    .game.full .slots { color: var(--danger); }
+    button { font-family: inherit; }
+    .btn { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+    .btn:disabled { background: #c6d0de; cursor: not-allowed; }
+    .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+    .btn.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+    .card-note { font-size: 13px; color: var(--muted); margin-top: 10px; text-align: center; }
+    .list-item { display: flex; align-items: baseline; padding: 10px 0; border-bottom: 1px solid #eef1f5; font-size: 14px; }
+    .list-item:last-child { border-bottom: 0; }
+    .rank-num { color: var(--muted); width: 26px; flex-shrink: 0; }
+    .rank-name { flex: 1; }
+    .rank-pts { font-weight: 600; flex-shrink: 0; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .badge.free { background: #e7f3ee; color: #1c7a43; }
+    .badge.full { background: #fdeeee; color: var(--danger); }
+    .reminder-box { background: var(--card); border-radius: 12px; padding: 14px 16px; margin-top: 12px; box-shadow: 0 1px 2px rgba(28,30,36,.04); }
+    .reminder-box textarea { width: 100%; border: 1px solid #dfe4ec; border-radius: 10px; padding: 10px; font-family: inherit; font-size: 14px; resize: none; min-height: 84px; margin-top: 8px; }
+    .reminder-box .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .empty { color: var(--muted); text-align: center; padding: 28px 0; font-size: 14px; }
+    .rate-head { display: flex; align-items: baseline; padding: 6px 0 10px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Запись на игры</h1>
+  </header>
+  <nav class="tabs">
+    <div class="tab active" data-tab="sched">Расписание</div>
+    <div class="tab" data-tab="book">Запись</div>
+    <div class="tab" data-tab="rate">Рейтинг</div>
+  </nav>
+  <main>
+    <section id="sched" class="screen active"></section>
+    <section id="book" class="screen">
+      <div id="bookList"></div>
+      <div class="card-note">После записи приложение предложит добавить событие в календарь — это и есть напоминание. Отменить запись можно там же.</div>
+    </section>
+    <section id="rate" class="screen">
+      <div id="rateList"></div>
+      <div class="reminder-box">
+        <div style="font-weight:600;font-size:14px;">Напомнить в чат / сообщество</div>
+        <div style="font-size:13px;color:var(--muted);">Скопируй текст и отправь за 2 часа до игры.</div>
+        <textarea id="reminderText" readonly></textarea>
+        <button class="btn ghost" id="copyReminder">Скопировать</button>
+        <div class="hint">Текст подставляется под ближайшую игру из расписания.</div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+// ===== МЕНЯТЬ ТОЛЬКО ЗДЕСЬ =====
+// --- РАСПИСАНИЕ: одна строка = одна игра. Формат: дата|время|место|мест всего ---
+var GAMES = [
+  "04.12.2026|17:00|Poker Club|10",
+  "05.12.2026|17:00|Poker Club|10",
+  "11.12.2026|17:00|Poker Club|10",
+  "12.12.2026|17:00|Poker Club|10"
+];
+// --- РЕЙТИНГ: одна строка = один игрок. Формат: ИГРОК|имя|очки|место ---
+// Сейчас пусто. Впиши своих: скопируй строку ниже, вставь, поменяй имя/очки/место.
+var RATINGS = [
+];
+// ===== КОНЕЦ БЛОКА =====
+
+var APP_ID = "54926507";
+
+try { vkBridge.send("VKWebAppInit", {}); } catch (e) {}
+
+var storeKey = "games_bookings_v1";
+var bookings = JSON.parse(localStorage.getItem(storeKey) || "[]");
+
+var parseGames = function () {
+  return GAMES.map(function (line, i) {
+    var p = line.split("|");
+    return { id: i, date: p[0] || "", time: p[1] || "", place: p[2] || "Место уточняется", total: Math.max(0, +p[3] || 0) };
+  });
+};
+
+var parseRatings = function () {
+  return RATINGS.map(function (line) {
+    var p = line.split("|");
+    return { name: p[1] || "Игрок", points: +p[2] || 0, place: p[3] ? +p[3] : "" };
+  });
+};
+
+var countBooked = function (gameId) {
+  return bookings.filter(function (b) { return b.gameId === gameId; }).length;
+};
+
+var isBooked = function (gameId) {
+  return bookings.some(function (b) { return b.gameId === gameId && b.userId === getUserId(); });
+};
+
+var getUserId = function () {
+  try { return vkBridge.getUserInfo().id || "me"; } catch (e) {}
+  return "me";
+};
+
+var bookGame = function (gameId) {
+  bookings.push({ gameId: gameId, userId: getUserId(), date: new Date().toISOString() });
+  try { localStorage.setItem(storeKey, JSON.stringify(bookings)); } catch (e) {}
+  try { vkBridge.send("VKWebAppAddToHomeScreen", {}); } catch (e) {}
+};
+
+var unbookGame = function (gameId) {
+  bookings = bookings.filter(function (b) { return !(b.gameId === gameId && b.userId === getUserId()); });
+  try { localStorage.setItem(storeKey, JSON.stringify(bookings)); } catch (e) {}
+};
+
+var renderSched = function () {
+  var el = document.getElementById("sched");
+  var games = parseGames();
+  if (!games.length) { el.innerHTML = '<div class="empty">Расписание пока пустое.</div>'; return; }
+  el.innerHTML = games.map(function (g) {
+    var booked = countBooked(g.id);
+    var free = g.total - booked;
+    var full = free <= 0;
+    return '<div class="game' + (full ? " full" : "") + '">' +
+      '<div class="top"><span class="date">' + g.date + "</span><span class='time'>" + g.time + "</span></div>" +
+      '<div class="place">' + g.place + "</div>" +
+      '<div class="slots">' + (full ? "Мест нет" : "Свободно: " + free + " из " + g.total) +
+      ' <span class="badge ' + (full ? "full" : "free") + '">' + (full ? "заполнена" : "открыта") + "</span></div>" +
+      "</div>";
+  }).join("");
+};
+
+var renderBook = function () {
+  var el = document.getElementById("bookList");
+  var games = parseGames();
+  if (!games.length) { el.innerHTML = '<div class="empty">Нет игр для записи.</div>'; return; }
+  el.innerHTML = games.map(function (g) {
+    var booked = countBooked(g.id);
+    var free = g.total - booked;
+    var full = free <= 0;
+    var already = isBooked(g.id);
+    var btn;
+    if (full && !already) {
+      btn = '<button class="btn" disabled>Мест нет</button>';
+    } else if (already) {
+      btn = '<button class="btn danger" data-unbook="' + g.id + '">Отменить запись</button>';
+    } else {
+      btn = '<button class="btn" data-book="' + g.id + '">Записаться</button>';
+    }
+    return '<div class="game">' +
+      '<div class="top"><span class="date">' + g.date + "</span><span class='time'>" + g.time + "</span></div>" +
+      '<div class="place">' + g.place + "</div>" +
+      '<div class="slots">' + (full ? "Мест нет" : "Свободно: " + free + " из " + g.total) + "</div>" +
+      btn +
+      "</div>";
+  }).join("");
+  el.querySelectorAll("[data-book]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var gid = +btn.getAttribute("data-book");
+      btn.disabled = true;
+      btn.textContent = "Вы записаны";
+      bookGame(gid);
+      renderSched(); renderBook();
+    });
+  });
+  el.querySelectorAll("[data-unbook]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var gid = +btn.getAttribute("data-unbook");
+      btn.textContent = "Запись отменена";
+      unbookGame(gid);
+      renderSched(); renderBook();
+    });
+  });
+};
+
+var renderRate = function () {
+  var el = document.getElementById("rateList");
+  var ratings = parseRatings();
+  if (!ratings.length) {
+    el.innerHTML = '<div class="empty">Рейтинг пока пуст. Добавь игроков в блок RATINGS.</div>';
+  } else {
+    el.innerHTML = '<div class="rate-head"><span class="rank-num">№</span><span class="rank-name">Имя</span><span class="rank-pts">Очки</span></div>' +
+      ratings.map(function (r, i) {
+        return '<div class="list-item"><span class="rank-num">' + (r.place || (i + 1)) + '.</span><span class="rank-name">' + r.name + '</span><span class="rank-pts">' + r.points + "</span></div>";
+      }).join("");
+  }
+  var games = parseGames();
+  var now = new Date();
+  var next = games.find(function (g) {
+    var m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(g.date);
+    if (!m) return false;
+    var d = new Date(+m[3], +m[2] - 1, +m[1], (g.time.split(":")[0] || 17), (g.time.split(":")[1] || 0));
+    return d > now;
+  });
+  var ta = document.getElementById("reminderText");
+  if (next) {
+    ta.value = "Напоминание: игра " + next.date + " в " + next.time + ", " + next.place + ". Запись открыта. Приходите!";
+  } else {
+    ta.value = "Ближайшая игра не найдена — расписание обновлено?";
+  }
+};
+
+document.getElementById("copyReminder").addEventListener("click", function () {
+  var ta = document.getElementById("reminderText");
+  ta.select();
+  try { document.execCommand("copy"); ta.blur(); } catch (e) {}
+});
+
+document.querySelectorAll(".tab").forEach(function (t) {
+  t.addEventListener("click", function () {
+    document.querySelectorAll(".tab").forEach(function (x) { x.classList.remove("active"); });
+    t.classList.add("active");
+    document.querySelectorAll(".screen").forEach(function (s) { s.classList.remove("active"); });
+    document.getElementById(t.getAttribute("data-tab")).classList.add("active");
+    if (t.getAttribute("data-tab") === "rate") renderRate();
+  });
+});
+
+renderSched(); renderBook(); renderRate();
+</script>
+</body>
+</html>
