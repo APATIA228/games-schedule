@@ -420,7 +420,60 @@ document.querySelectorAll(".bottom-nav .nav-item").forEach(function (link) {
     }
   });
 });
-  // При загрузке показываем главную страницу
+ // ===== Большая карточка ближайшего турнира =====
+function renderNext() {
+  var el = document.getElementById("nextBox");
+  var games = parseGames();
+  if (!games.length) { el.innerHTML = '<div class="empty">Расписание пока пустое.</div>'; return; }
+  var now = new Date();
+  var next = games.find(function (g) {
+    var m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(g.date);
+    if (!m) return false;
+    var d = new Date(+m[3], +m[2] - 1, +m[1], (g.time.split(":")[0] || 17), (g.time.split(":")[1] || 0));
+    return d > now;
+  });
+  if (!next) { el.innerHTML = '<div class="empty">Ближайшая игра не найдена.</div>'; return; }
+  var booked = countBooked(next.id);
+  var free = next.total - booked;
+  var full = free <= 0;
+  el.innerHTML = `
+    <div class="next-icon">♠</div>
+    <div class="next-body">
+      <div class="when">${next.date} в ${next.time}</div>
+      <div class="where">${next.place}</div>
+      <div class="free">Свободно: ${full ? "мест нет" : `${free} из ${next.total}`}</div>
+    </div>
+  `;
+} 
+// При загрузке показываем главную страницу
+// При загрузке показываем главную страницу
+document.querySelectorAll('.bottom-nav .nav-item').forEach(function(link){
+  link.addEventListener('click', function(){
+    var page = this.dataset.page;
+    document.querySelectorAll('.bottom-nav .nav-item').forEach(function(x){ x.classList.remove('active'); });
+    this.classList.add('active');
+    document.querySelectorAll('.screen').forEach(function(s){ s.classList.remove('active'); });
+    if(page === 'home'){
+      document.getElementById('sched').classList.add('active');
+      renderNext();          // главная — только ближайший турнир
+      renderSched();         // расписание под ним (без ближайшего)
+      renderBook();          // запись тоже без ближайшего
+    } else if(page === 'tournaments'){
+      document.getElementById('tournaments').classList.add('active');
+      renderTournaments(document.querySelector('.tab-tournaments.active')?.dataset.view || 'all');
+    } else if(page === 'rate'){
+      document.getElementById('rate').classList.add('active');
+      renderRate();
+    } else if(page === 'profile'){
+      var el = document.createElement('div');
+      el.className = 'screen active';
+      el.style.padding = '16px';
+      el.innerHTML = '<div style="text-align:center;color:var(--muted);">Профиль — скоро</div>';
+      document.body.appendChild(el);
+    }
+  });
+});
+// Запуск главной при старте
 document.querySelector('.bottom-nav .nav-item[data-page="home"]').click();
 </script>
 </body>
