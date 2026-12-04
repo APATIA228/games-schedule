@@ -180,7 +180,6 @@
     </section>
   </main>
 </div>
-
 <script>
 // ===== МЕНЯТЬ ТОЛЬКО ЗДЕСЬ =====
 // --- РАСПИСАНИЕ: одна строка = одна игра. Формат: дата|время|место|мест всего ---
@@ -191,9 +190,7 @@ var GAMES = [
   "12.12.2026|17:00|Poker Club|10"
 ];
 // --- РЕЙТИНГ: одна строка = один игрок. Формат: ИГРОК|имя|очки|место ---
-// Сейчас пусто. Впиши своих: скопируй строку ниже, вставь, поменяй имя/очки/место.
-var RATINGS = [
-];
+var RATINGS = [];
 // ===== КОНЕЦ БЛОКА =====
 
 var APP_ID = "54926507";
@@ -203,59 +200,86 @@ try { vkBridge.send("VKWebAppInit", {}); } catch (e) {}
 var storeKey = "games_bookings_v1";
 var bookings = JSON.parse(localStorage.getItem(storeKey) || "[]");
 
-var parseGames = function () {
-  return GAMES.map(function (line, i) {
+function parseGames() {
+  return GAMES.map(function(line, i) {
     var p = line.split("|");
     return { id: i, date: p[0] || "", time: p[1] || "", place: p[2] || "Место уточняется", total: Math.max(0, +p[3] || 0) };
   });
-};
+}
 
-var parseRatings = function () {
-  return RATINGS.map(function (line) {
+function parseRatings() {
+  return RATINGS.map(function(line) {
     var p = line.split("|");
     return { name: p[1] || "Игрок", points: +p[2] || 0, place: p[3] ? +p[3] : "" };
   });
-};
+}
 
-var countBooked = function (gameId) {
-  return bookings.filter(function (b) { return b.gameId === gameId; }).length;
-};
+function countBooked(gameId) {
+  return bookings.filter(function(b) { return b.gameId === gameId; }).length;
+}
 
-var isBooked = function (gameId) {
-  return bookings.some(function (b) { return b.gameId === gameId && b.userId === getUserId(); });
-};
+function isBooked(gameId) {
+  return bookings.some(function(b) { return b.gameId === gameId && b.userId === getUserId(); });
+}
 
-var getUserId = function () {
+function getUserId() {
   try { return vkBridge.getUserInfo().id || "me"; } catch (e) {}
   return "me";
-};
+}
 
-var bookGame = function (gameId) {
+function bookGame(gameId) {
   bookings.push({ gameId: gameId, userId: getUserId(), date: new Date().toISOString() });
   try { localStorage.setItem(storeKey, JSON.stringify(bookings)); } catch (e) {}
   try { vkBridge.send("VKWebAppAddToHomeScreen", {}); } catch (e) {}
-};
+}
 
-var unbookGame = function (gameId) {
-  bookings = bookings.filter(function (b) { return !(b.gameId === gameId && b.userId === getUserId()); });
+function unbookGame(gameId) {
+  bookings = bookings.filter(function(b) { return !(b.gameId === gameId && b.userId === getUserId()); });
   try { localStorage.setItem(storeKey, JSON.stringify(bookings)); } catch (e) {}
-};
+}
 
-var renderSched = function () {
-  var el = document.getElementById("sched");
+/* ===== Большая карточка ближайшего турнира ===== */
+function renderNext() {
+  var el = document.getElementById("nextBox");
   var games = parseGames();
   if (!games.length) { el.innerHTML = '<div class="empty">Расписание пока пустое.</div>'; return; }
-  // Убираем ближайший турнир из расписания (он уже показан в большой карточке)
   var now = new Date();
-  var next = games.find(function (g) {
+  var next = games.find(function(g) {
     var m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(g.date);
     if (!m) return false;
     var d = new Date(+m[3], +m[2] - 1, +m[1], (g.time.split(":")[0] || 17), (g.time.split(":")[1] || 0));
     return d > now;
   });
-  var list = games.filter(function (g) { return g !== next; }); // без ближайшего
+  if (!next) { el.innerHTML = '<div class="empty">Ближайшая игра не найдена.</div>'; return; }
+  var booked = countBooked(next.id);
+  var free = next.total - booked;
+  var full = free <= 0;
+  el.innerHTML = `
+    <div class="next-icon">♠</div>
+    <div class="next-body">
+      <div class="when">${next.date} в ${next.time}</div>
+      <div class="where">${next.place}</div>
+      <div class="free">Свободно: ${full ? "мест нет" : `${free} из ${next.total}`}</div>
+    </div>
+  `;
+}
 
-  el.innerHTML = list.map(function (g) {
+/* ===== Расписание игр (без ближайшего турнира) ===== */
+function renderSched() {
+  var el = document.getElementById("sched");
+  var games = parseGames();
+  if (!games.length) { el.innerHTML = '<div class="empty">Расписание пока пустое.</div>'; return; }
+  // Убираем ближайший турнир из расписания
+  var now = new Date();
+  var next = games.find(function(g) {
+    var m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(g.date);
+    if (!m) return false;
+    var d = new Date(+m[3], +m[2] - 1, +m[1], (g.time.split(":")[0] || 17), (g.time.split(":")[1] || 0));
+    return d > now;
+  });
+  var list = games.filter(function(g) { return g !== next; });
+
+  el.innerHTML = list.map(function(g) {
     var booked = countBooked(g.id);
     var free = g.total - booked;
     var full = free <= 0;
@@ -264,23 +288,24 @@ var renderSched = function () {
       '<div class="slots">' + (full ? "Мест нет" : "Свободно: " + free + " из " + g.total) + '</div>' +
       "</div>";
   }).join("");
-};
+}
 
-var renderBook = function () {
+/* ===== Запись на игру ===== */
+function renderBook() {
   var el = document.getElementById("bookList");
   var games = parseGames();
   if (!games.length) { el.innerHTML = '<div class="empty">Нет игр для записи.</div>'; return; }
   // Убираем ближайший турнир из списка записи
   var now = new Date();
-  var next = games.find(function (g) {
+  var next = games.find(function(g) {
     var m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(g.date);
     if (!m) return false;
     var d = new Date(+m[3], +m[2] - 1, +m[1], (g.time.split(":")[0] || 17), (g.time.split(":")[1] || 0));
     return d > now;
   });
-  var list = games.filter(function (g) { return g !== next; });
+  var list = games.filter(function(g) { return g !== next; });
 
-  el.innerHTML = list.map(function (g) {
+  el.innerHTML = list.map(function(g) {
     var booked = countBooked(g.id);
     var free = g.total - booked;
     var full = free <= 0;
@@ -301,39 +326,40 @@ var renderBook = function () {
       "</div>";
   }).join("");
 
-  el.querySelectorAll("[data-book]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
+  el.querySelectorAll("[data-book]").forEach(function(btn) {
+    btn.addEventListener("click", function() {
       var gid = +btn.getAttribute("data-book");
       btn.disabled = true;
       btn.textContent = "Вы записаны";
       bookGame(gid);
-      renderNext(); renderTournaments(document.querySelector(".tab-tournaments.active")?.dataset.view || "all"); renderBook();
+      renderNext(); renderSched(); renderBook();
     });
   });
-  el.querySelectorAll("[data-unbook]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
+  el.querySelectorAll("[data-unbook]").forEach(function(btn) {
+    btn.addEventListener("click", function() {
       var gid = +btn.getAttribute("data-unbook");
       btn.textContent = "Запись отменена";
       unbookGame(gid);
-      renderNext(); renderTournaments
+      renderNext(); renderSched(); renderBook();
     });
   });
-};
+}
 
-var renderRate = function () {
+/* ===== Рейтинг ===== */
+function renderRate() {
   var el = document.getElementById("rateList");
   var ratings = parseRatings();
   if (!ratings.length) {
     el.innerHTML = '<div class="empty">Рейтинг пока пуст. Добавь игроков в блок RATINGS.</div>';
   } else {
     el.innerHTML = '<div class="rate-head"><span class="rank-num">№</span><span class="rank-name">Имя</span><span class="rank-pts">Очки</span></div>' +
-      ratings.map(function (r, i) {
+      ratings.map(function(r, i) {
         return '<div class="list-item"><span class="rank-num">' + (r.place || (i + 1)) + '.</span><span class="rank-name">' + r.name + '</span><span class="rank-pts">' + r.points + "</span></div>";
       }).join("");
   }
   var games = parseGames();
   var now = new Date();
-  var next = games.find(function (g) {
+  var next = games.find(function(g) {
     var m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(g.date);
     if (!m) return false;
     var d = new Date(+m[3], +m[2] - 1, +m[1], (g.time.split(":")[0] || 17), (g.time.split(":")[1] || 0));
@@ -345,7 +371,7 @@ var renderRate = function () {
   } else {
     ta.value = "Ближайшая игра не найдена — расписание обновлено?";
   }
-};
+}
 
 document.getElementById("copyReminder").addEventListener("click", function () {
   var ta = document.getElementById("reminderText");
@@ -353,117 +379,29 @@ document.getElementById("copyReminder").addEventListener("click", function () {
   try { document.execCommand("copy"); ta.blur(); } catch (e) {}
 });
 
-document.querySelectorAll(".tab").forEach(function (t) {
-  t.addEventListener("click", function () {
-    document.querySelectorAll(".tab").forEach(function (x) { x.classList.remove("active"); });
-    t.classList.add("active");
-    document.querySelectorAll(".screen").forEach(function (s) { s.classList.remove("active"); });
-    document.getElementById(t.getAttribute("data-tab")).classList.add("active");
-    if (t.getAttribute("data-tab") === "rate") renderRate();
-  });
-});
-
-// ===== Большая карточка ближайшего турнира =====
-function renderNext() {
-  var el = document.getElementById("nextBox");
-  var games = parseGames();
-  if (!games.length) { el.innerHTML = '<div class="empty">Расписание пока пустое.</div>'; return; }
-  var now = new Date();
-  var next = games.find(function (g) {
-    var m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(g.date);
-    if (!m) return false;
-    var d = new Date(+m[3], +m[2] - 1, +m[1], (g.time.split(":")[0] || 17), (g.time.split(":")[1] || 0));
-    return d > now;
-  });
-  if (!next) { el.innerHTML = '<div class="empty">Ближайшая игра не найдена.</div>'; return; }
-  var booked = countBooked(next.id);
-  var free = next.total - booked;
-  var full = free <= 0;
-  el.innerHTML = `
-    <div class="next-icon">♠</div>
-    <div class="next-body">
-      <div class="when">${next.date} в ${next.time}</div>
-      <div class="where">${next.place}</div>
-      <div class="free">Свободно: ${full ? "мест нет" : `${free} из ${next.total}`}</div>
-    </div>
-  `;
-}
-
-// ===== Переключение нижней панели Главная / Турниры / Рейтинг / Профиль =====
-document.querySelectorAll(".bottom-nav .nav-item").forEach(function (link) {
-  link.addEventListener("click", function () {
+/* ===== Переключение нижней панели Главная / Турниры / Рейтинг / Профиль ===== */
+document.querySelectorAll(".bottom-nav .nav-item").forEach(function(link) {
+  link.addEventListener("click", function() {
     var page = this.dataset.page;
     // Нижняя панель
-    document.querySelectorAll(".bottom-nav .nav-item").forEach(function (x) { x.classList.remove("active"); });
-    this.classList.add("active");
-    // Скрываем все экраны
-    document.querySelectorAll(".screen").forEach(function (s) { s.classList.remove("active"); });
-    // Показываем нужный экран
-    if (page === "home") {
-      document.getElementById("sched").classList.add("active");
-      renderNext();          // главная — только ближайший турнир
-      renderSched();         // расписание под ним (без ближайшего)
-      renderBook();          // запись тоже без ближайшего
-    } else if (page === "tournaments") {
-      document.getElementById("tournaments").classList.add("active");
-      renderTournaments(document.querySelector(".tab-tournaments.active")?.dataset.view || "all");
-    } else if (page === "rate") {
-      document.getElementById("rate").classList.add("active");
-      renderRate();
-    } else if (page === "profile") {
-      // Профиль пока заглушка
-      var el = document.createElement("div");
-      el.className = "screen active";
-      el.style.padding = "16px";
-      el.innerHTML = '<div style="text-align:center;color:var(--muted);">Профиль — скоро</div>';
-      document.body.appendChild(el);
-    }
-  });
-});
- // ===== Большая карточка ближайшего турнира =====
-function renderNext() {
-  var el = document.getElementById("nextBox");
-  var games = parseGames();
-  if (!games.length) { el.innerHTML = '<div class="empty">Расписание пока пустое.</div>'; return; }
-  var now = new Date();
-  var next = games.find(function (g) {
-    var m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(g.date);
-    if (!m) return false;
-    var d = new Date(+m[3], +m[2] - 1, +m[1], (g.time.split(":")[0] || 17), (g.time.split(":")[1] || 0));
-    return d > now;
-  });
-  if (!next) { el.innerHTML = '<div class="empty">Ближайшая игра не найдена.</div>'; return; }
-  var booked = countBooked(next.id);
-  var free = next.total - booked;
-  var full = free <= 0;
-  el.innerHTML = `
-    <div class="next-icon">♠</div>
-    <div class="next-body">
-      <div class="when">${next.date} в ${next.time}</div>
-      <div class="where">${next.place}</div>
-      <div class="free">Свободно: ${full ? "мест нет" : `${free} из ${next.total}`}</div>
-    </div>
-  `;
-} 
-// При загрузке показываем главную страницу
-document.querySelectorAll('.bottom-nav .nav-item').forEach(function(link){
-  link.addEventListener('click', function(){
-    var page = this.dataset.page;
-    document.querySelectorAll('.bottom-nav .nav-item').forEach(function(x){ x.classList.remove('active'); });
+    document.querySelectorAll(".bottom-nav .nav-item").forEach(function(x) { x.classList.remove('active'); });
     this.classList.add('active');
-    document.querySelectorAll('.screen').forEach(function(s){ s.classList.remove('active'); });
-    if(page === 'home'){
+    // Скрываем все экраны
+    document.querySelectorAll(".screen").forEach(function(s) { s.classList.remove('active'); });
+    // Показываем нужный экран
+    if (page === 'home') {
       document.getElementById('sched').classList.add('active');
       renderNext();          // главная — только ближайший турнир
       renderSched();         // расписание под ним (без ближайшего)
       renderBook();          // запись тоже без ближайшего
-    } else if(page === 'tournaments'){
+    } else if (page === 'tournaments') {
       document.getElementById('tournaments').classList.add('active');
       renderTournaments(document.querySelector('.tab-tournaments.active')?.dataset.view || 'all');
-    } else if(page === 'rate'){
+    } else if (page === 'rate') {
       document.getElementById('rate').classList.add('active');
       renderRate();
-    } else if(page === 'profile'){
+    } else if (page === 'profile') {
+      // Профиль пока заглушка
       var el = document.createElement('div');
       el.className = 'screen active';
       el.style.padding = '16px';
@@ -472,7 +410,8 @@ document.querySelectorAll('.bottom-nav .nav-item').forEach(function(link){
     }
   });
 });
-// Запуск главной при старте
+
+// При загрузке показываем главную страницу
 document.querySelector('.bottom-nav .nav-item[data-page="home"]').click();
 </script>
 </body>
