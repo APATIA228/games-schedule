@@ -379,6 +379,44 @@ document.getElementById("copyReminder").addEventListener("click", function () {
   try { document.execCommand("copy"); ta.blur(); } catch (e) {}
 });
 
+/* ===== Вкладки Турниры: Все / Свободные ===== */
+function renderTournaments(view) {
+  var el = document.getElementById("tournamentsList");
+  var games = parseGames();
+  if (!games.length) { el.innerHTML = '<div class="empty">Нет турниров.</div>'; return; }
+  // Убираем ближайший турнир из списка турниров
+  var now = new Date();
+  var next = games.find(function(g) {
+    var m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(g.date);
+    if (!m) return false;
+    var d = new Date(+m[3], +m[2] - 1, +m[1], (g.time.split(":")[0] || 17), (g.time.split(":")[1] || 0));
+    return d > now;
+  });
+  var list = games.filter(function(g) { return g !== next; }); // без ближайшего
+  if (view === "free") {
+    list = list.filter(function(g) {
+      var booked = countBooked(g.id);
+      var free = g.total - booked;
+      return free > 0;
+    });
+  }
+  if (!list.length) {
+    el.innerHTML = view === "free"
+      ? '<div class="empty">Нет свободных мест.</div>'
+      : '<div class="empty">Нет турниров.</div>';
+    return;
+  }
+  el.innerHTML = list.map(function(g) {
+    var booked = countBooked(g.id);
+    var free = g.total - booked;
+    var full = free <= 0;
+    return '<div class="game' + (full ? " full" : "") + '">' +
+      '<div class="left"><div class="icon-club">♠</div><div class="info"><div class="date">' + g.date + '</div><div class="time">' + g.time + '</div><div class="place">' + g.place + '</div></div></div>' +
+      '<div class="slots">' + (full ? "Мест нет" : "Свободно: " + free + " из " + g.total) + '</div>' +
+      "</div>";
+  }).join("");
+}
+
 /* ===== Переключение нижней панели Главная / Турниры / Рейтинг / Профиль ===== */
 document.querySelectorAll(".bottom-nav .nav-item").forEach(function(link) {
   link.addEventListener("click", function() {
@@ -411,7 +449,7 @@ document.querySelectorAll(".bottom-nav .nav-item").forEach(function(link) {
   });
 });
 
-/* ===== Вкладки Турниры: Все / Свободные ===== */
+/* ===== Обработчики вкладок Турниры ===== */
 document.querySelectorAll(".tab-tournaments").forEach(function(tab){
   tab.addEventListener("click", function(){
     // переключаем активные вкладки
